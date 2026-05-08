@@ -15,5 +15,4 @@ about:
       href: https://github.com/Crystal-analytics
 ---
 
-
 Adeyeye Seyi Joseph is a data analyst, public administrator, lover of beautiful visualizations and a researcher. I love issues-based politics, value-driven statesmanship and people-centric leadership.

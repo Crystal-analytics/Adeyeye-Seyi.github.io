@@ -1,0 +1,468 @@
+---
+title: "Movies Profit Analysis"
+author: "Adeyeye Seyi"
+date: "2026-05-07"
+categories: [R, code, analysis, tidyverse, tidytuesday]
+---
+
+
+
+![](movies_profile.jpg){width=640 height=427}
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# loading needed libraries 
+
+
+library(tidyverse)
+library(scales)
+library(broom)
+library(ggrepel)
+library(plotly)
+library(readxl)
+library(gt)
+library(here)
+
+
+```
+
+```{r}
+#| code-fold: true
+#| code-tools: true
+# load in the dataset:
+
+movies <- here("C:\\Users\\hp\\Desktop\\R\\R projects\\tidy_datasets\\movie_profit.csv") %>% 
+  read_csv()
+
+
+head(movies)
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+#Q 1 : Top 10 movies by (world-wide gross) per genre 
+
+t_n <- movies %>% 
+  group_by(genre) %>% 
+  slice_max(order_by = worldwide_gross, n = 10) %>% 
+  ungroup()
+
+# to reduce the redundancy :
+movies %>% 
+  group_by(genre) %>% 
+  arrange(desc(worldwide_gross)) %>% 
+  reframe(
+    top_10_gross = head(worldwide_gross, 10),
+    movie = head(movie, 10)
+  )
+
+# movies %>% 
+#   group_by(genre) %>% 
+#   arrange(desc(worldwide_gross)) %>% 
+#   summarise(top_10_gross = head(worldwide_gross, n = 10),
+#             movie = head(movie, n = 10)) %>% 
+#   left_join(movies, by = "movie")
+
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# Cleaning our date var:
+movies %>% 
+  select(release_date) %>% 
+  str()
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+
+movies_clean <- movies %>% 
+  mutate(parse_release_date = as.Date(parse_date_time(release_date,"%!m/%d/%Y")))
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+#Q2:Distributors: ranking and selected movies
+
+movies_clean %>% 
+  count(distributor, sort = T)
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# reducing the number of distributors using 
+
+movies_clean %>% 
+  mutate(distributor = fct_lump(distributor, n =10)) %>% 
+  count(distributor, sort = T)
+```
+
+```{r}
+#| warning: false
+#| message: false
+#| code-fold: true
+
+
+#Q2 : world-wide gross of the top ten distributors 
+movies_clean %>% 
+  mutate(distributor = fct_lump(distributor, n= 10),
+         distributor = fct_reorder(distributor, worldwide_gross)) %>% 
+  filter(!is.na(distributor)) %>% 
+  ggplot(aes( x= distributor, y = worldwide_gross)) +
+  geom_boxplot() +
+  scale_y_log10(labels = dollar_format()) +
+  coord_flip()
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+#Movies By Genre of top 8 Distributors ( using #facet_wrap() )
+
+
+movies_clean %>% 
+  filter(!is.na(distributor)) %>% 
+  mutate(distributor = fct_lump(distributor, n= 9)) %>% 
+  add_count(genre) %>% 
+  mutate(genre= fct_reorder(genre, n)) %>% 
+  count( distributor, genre ) %>% 
+  ggplot(aes( x= genre, y = n , fill= genre)) +
+  geom_col(show.legend = FALSE) +
+  facet_wrap( ~ distributor, scales = "free_x") +
+  coord_flip()
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# Worldwide gross and genre of top distributors
+movies_clean %>% 
+  mutate( genre = fct_reorder(genre, worldwide_gross),
+          distributor = fct_lump(distributor, n = 9)) %>% 
+  filter(!is.na(distributor)) %>% 
+  ggplot(aes( x= genre, y = worldwide_gross )) +
+  geom_boxplot() +
+  scale_y_log10(labels = dollar_format()) +
+  coord_flip() +
+  facet_wrap(~ distributor)
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+
+movies_clean %>% 
+  mutate( genre = fct_reorder(genre, worldwide_gross),
+          distributor = fct_lump(distributor, n = 9)) %>% 
+  filter(!is.na(distributor)) %>% 
+  ggplot(aes( x= distributor, y = worldwide_gross )) +
+  geom_boxplot() +
+  scale_y_log10(labels = dollar_format()) +
+  coord_flip() +
+  facet_wrap(~ genre )
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# Q3 : Production Budget Analysis:
+movies_clean %>% 
+  ggplot(aes( x= production_budget)) +
+  geom_histogram() +
+  scale_x_log10(labels = dollar_format())
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# production budget (by Genre ) 2 :
+
+movies_clean %>% 
+  mutate( genre = fct_reorder(genre, production_budget)) %>% 
+  ggplot(aes( x= genre, y = production_budget, fill =genre)) +
+  geom_boxplot(show.legend = F) +
+  scale_y_log10(labels = dollar_format()) +
+  coord_flip()
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# Production budgets of Distributors 3 
+
+movies_clean %>% 
+  mutate( distributor = fct_lump(distributor, n = 10),
+          distributor = fct_reorder(distributor, production_budget)) %>% 
+  filter(!is.na(distributor)) %>% 
+  ggplot(aes( x= distributor, y = production_budget,
+              fill = distributor)) +
+  geom_boxplot(show.legend = F ) +
+  scale_y_log10(labels = dollar_format()) +
+  coord_flip()
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+## showing the production budget of distributors in a table
+movies_clean %>% 
+  mutate( distributor = fct_lump(distributor, n = 10),
+          distributor = fct_reorder(distributor, production_budget)) %>% 
+  group_by(distributor) %>% 
+  summarise(median = median(production_budget),
+            movies = n()) %>% 
+  arrange(desc(median))
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+#showing the production budget by genre and distributors using a facet_wrap()
+
+movies_clean %>% 
+  mutate( distributor = fct_lump(distributor, n = 10),
+          genre = fct_reorder(genre, production_budget)) %>% 
+  filter(!is.na(distributor)) %>% 
+  ggplot(aes( x= genre, y = production_budget,
+              fill = distributor)) +
+  geom_boxplot(show.legend = F ) +
+  scale_y_log10(labels = dollar_format()) +
+  coord_flip() +
+  facet_wrap(~ distributor)
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# Q4 : Movie profit ( worldwide gross/production budget)
+
+movie_profit <- movies_clean %>% 
+  mutate( profit_ratio = (worldwide_gross/production_budget),
+          net_profit = (worldwide_gross - production_budget))
+
+
+movies_clean %>% 
+  mutate( profit_ratio = (worldwide_gross-production_budget)) %>% 
+  ggplot(aes( x = profit_ratio)) +
+  geom_histogram() +
+  scale_x_log10(labels = dollar_format())
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# profit ratio by genre 
+
+movies_clean %>% 
+  mutate(profit_ratio = (worldwide_gross/production_budget)) %>% 
+  mutate( genre = fct_reorder(genre, profit_ratio)) %>% 
+  ggplot(aes(x = genre, y = profit_ratio, fill= genre)) +
+  geom_boxplot() +
+  coord_flip() +
+  scale_y_log10( labels = function(x) paste0(x, "X"),
+                 breaks = c(0.01, .1, 1, 10, 100)) 
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+#  Profit Ratio by median and By Genre with summarize():
+movies_clean %>% 
+  mutate(profit_ratio = worldwide_gross/production_budget) %>% 
+  group_by(genre) %>% 
+  summarise(median_profit_ratio = median(profit_ratio)) %>% 
+  arrange(desc(median_profit_ratio)) %>% 
+  mutate( genre = fct_reorder(genre, median_profit_ratio)) %>% 
+  ggplot(aes( x = genre, y = median_profit_ratio, fill = genre)) +
+  geom_col() +
+  scale_y_continuous( labels = function(x) paste0(x, "X")) +
+  coord_flip() 
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# Top 15 profitable Movies by their genre :
+movie_profit %>% 
+  arrange(desc(profit_ratio)) %>% 
+  head(15) %>% 
+  mutate( year = year(parse_release_date)) %>% 
+  mutate( movie = paste0(movie, "\n", year),
+        # movie = paste0(movie, " (", year, ")",
+          movie= fct_reorder(movie, profit_ratio)) %>% 
+  ggplot(aes( x= movie, y = profit_ratio, fill = genre)) +
+  geom_col() +
+  scale_y_continuous( labels = function(x) paste0(x, "X")) +
+  coord_flip() +
+  labs( x = "",
+        y = "Ratio of Worldwide Gross to production Budget",
+        title = "What Movies Have outgrossed Their Budget", 
+        fill = "Genre")
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# Top 11 Horror movies profit ratio with distributor
+
+movie_profit %>% 
+  arrange(desc(profit_ratio)) %>%
+  filter( genre == "Horror")  %>% 
+  head(15) %>%
+  mutate( year = year(parse_release_date)) %>% 
+  mutate( movie= glue::glue("{ movie } ({ year })"),
+        # movie = paste0(movie, "\n", year),
+        # movie = paste0(movie, " (", year, ")",
+          movie = fct_reorder(movie, profit_ratio)) %>% 
+  ggplot(aes( x = movie, y = profit_ratio, fill = movie)) +
+  geom_col(show.legend = FALSE) +
+  scale_y_continuous( labels = function(x) paste0(x, "X")) +
+  coord_flip() +
+  labs( x = "",
+        y = "Ratio of Worldwide Gross to production Budget",
+        title = "What Horror Movies Have outgrossed Their Budget")
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# Top 11 Horror movies profit ratio with distributor :
+
+movie_profit %>% 
+  arrange(desc(profit_ratio)) %>%
+  filter( genre == "Horror")  %>% 
+  head(11) %>%
+  mutate( year = year(parse_release_date)) %>% 
+  mutate( movie= glue::glue("{ movie } ({ year })"),
+        # movie = paste0(movie, "\n", year),
+        # movie = paste0(movie, " (", year, ")",
+          movie = fct_reorder(movie, profit_ratio)) %>% 
+  ggplot(aes( x = movie, y = profit_ratio, fill = distributor)) +
+  geom_col(show.legend = FALSE) +
+  scale_y_continuous( labels = function(x) paste0(x, "X")) +
+  coord_flip() +
+  labs( x = "",
+        y = "Ratio of Worldwide Gross to production Budget",
+        title = "What Horror Movies Have outgrossed Their Budget")
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# Top 11 Horror movies profit ratio with distributor :
+
+movie_profit %>% 
+  arrange(desc(profit_ratio)) %>%
+  filter( genre == "Horror")  %>% 
+  head(11) %>%
+  mutate( year = year(parse_release_date)) %>% 
+  mutate( movie= glue::glue("{ movie } ({ year })"),
+        # movie = paste0(movie, "\n", year),
+        # movie = paste0(movie, " (", year, ")",
+          movie = fct_reorder(movie, profit_ratio)) %>% 
+  ggplot(aes( x = movie, y = profit_ratio, fill = distributor)) +
+  geom_col(show.legend = FALSE) +
+  scale_y_continuous( labels = function(x) paste0(x, "X")) +
+  coord_flip() +
+  labs( x = "",
+        y = "Ratio of Worldwide Gross to production Budget",
+        title = "What Horror Movies Have outgrossed Their Budget")
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# changes of Movie median profit ratio (By Genre ) :
+
+movie_profit %>% 
+  mutate(profit_ratio = worldwide_gross/production_budget,
+         year = year(parse_release_date)) %>% 
+  group_by( genre, year) %>% 
+  summarise(median_profit_ratio = median(profit_ratio)) %>% 
+  ungroup() %>% 
+  filter( year >= "2000") %>% 
+  arrange(desc(median_profit_ratio)) %>% 
+  mutate(genre = fct_reorder(genre, median_profit_ratio)) %>% 
+  ggplot( aes( x = year, y = median_profit_ratio, colour = genre)) +
+  geom_line( size = 2 ) +
+  scale_y_continuous(labels =  function(x) paste0(x, "X")) + 
+  labs( x = "year",
+        y = " median profit ratio",
+        title = "Did the median profit ratio change over time for
+        various genre",
+        colour = "genre")
+```
+
+```{r}
+#| code-fold: true
+#| warning: false
+#| message: false
+
+# Interactive Graph :
+
+g <- movie_profit %>% 
+ filter( release_date >= "1990-01-01",
+         profit_ratio > 0.01) %>% 
+  ggplot(aes( x = release_date, y = profit_ratio, label = movie)) +
+  geom_point() +
+  geom_smooth(method = "lm") +
+  scale_y_log10( labels = function(x) paste0(x, "X"),
+                 breaks = c(0.01, .1, 1, 10, 100)) +
+  facet_wrap( ~ genre) +
+  labs( x= "",
+         y = "Ratio of Worldwide Gross to Production Budget")
+  
+  
+ggplotly(g)
+
+```
